@@ -1,4 +1,5 @@
-# Posts to the private Discord #downloads channel when Wipeday gets downloaded.
+# Posts GitHub file download counts to the private Discord #downloads channel, without a ping:
+# bots and download sites fetch these files too. Real installs are reported by the app (getwipeday.com/install.php).
 name: Download alerts
 
 on:
@@ -14,15 +15,11 @@ concurrency: download-alerts
 jobs:
   check:
     runs-on: ubuntu-latest
-    env:
-      STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
     steps:
       # The last count is kept in the Actions cache between runs.
       - uses: actions/cache/restore@v4
         with:
-          path: |
-            last-count
-            store-count
+          path: last-count
           key: downloads-${{ github.run_id }}
           restore-keys: downloads-
 
@@ -53,43 +50,11 @@ jobs:
           elif [ "$total" -gt "$last" ]; then
             new=$((total - last))
             word=downloads; [ "$new" -eq 1 ] && word=download
-            post "<@$OWNER_ID> 📥 **GitHub**: $new new $word! GitHub total: **$total** (Setup $setup, Portable $portable)"
+            post "📊 GitHub file downloads: +$new. Total: **$total** (Setup $setup, Portable $portable). Includes bots; 🎉 New player messages are the real installs."
           fi
           echo "$total" > last-count
 
-      # Microsoft Store numbers come from Partner Center, which only updates them about once a day.
-      - name: Count Microsoft Store downloads and post new ones
-        if: env.STORE_CLIENT_SECRET != ''
-        env:
-          WEBHOOK: ${{ secrets.DOWNLOADS_WEBHOOK }}
-          OWNER_ID: "955317017664192603"
-          STORE_APP_ID: 9N9CXVZP9SD2
-          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
-          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
-        run: |
-          set -euo pipefail
-          token=$(curl -fsS "https://login.microsoftonline.com/$STORE_TENANT_ID/oauth2/token"             --data-urlencode grant_type=client_credentials --data-urlencode "client_id=$STORE_CLIENT_ID"             --data-urlencode "client_secret=$STORE_CLIENT_SECRET" --data-urlencode resource=https://manage.devcenter.microsoft.com | jq -r .access_token)
-          # shortcut: reads one page of 10000 monthly rows, plenty for years of data
-          total=$(curl -fsS -H "Authorization: Bearer $token"             "https://manage.devcenter.microsoft.com/v1.0/my/analytics/appacquisitions?applicationId=$STORE_APP_ID&startDate=1/1/2026&endDate=$(date -u +%-m/%-d/%Y)&aggregationLevel=month&top=10000"             | jq '[.Value[].acquisitionQuantity] | add // 0')
-          last=$(cat store-count 2>/dev/null || true)
-          echo "store total=$total last=${last:-none}"
-
-          post() {
-            jq -n --arg c "$1" --arg id "$OWNER_ID" '{content: $c, allowed_mentions: {users: [$id]}}'               | curl -fsS -H "Content-Type: application/json" -d @- "$WEBHOOK"
-          }
-
-          if [ -z "$last" ]; then
-            post "🛒 Microsoft Store download tracking started. Wipeday has $total Store downloads so far."
-          elif [ "$total" -gt "$last" ]; then
-            new=$((total - last))
-            word=downloads; [ "$new" -eq 1 ] && word=download
-            post "<@$OWNER_ID> 🛒 **Microsoft Store**: $new new $word! Store total: **$total** (Microsoft reports these about a day late)"
-          fi
-          echo "$total" > store-count
-
       - uses: actions/cache/save@v4
         with:
-          path: |
-            last-count
-            store-count
+          path: last-count
           key: downloads-${{ github.run_id }}
