@@ -1,5 +1,5 @@
-# Posts GitHub file download counts to the private Discord #downloads channel, without a ping:
-# bots and download sites fetch these files too. Real installs are reported by the app (getwipeday.com/install.php).
+# Keeps the install summary card in the private Discord #downloads channel up to date.
+# getwipeday.com/install.php reads the GitHub download numbers and edits the card; nothing new is posted.
 name: Download alerts
 
 on:
@@ -7,54 +7,10 @@ on:
     - cron: "*/15 * * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
-
-concurrency: download-alerts
+permissions: {}
 
 jobs:
-  check:
+  refresh:
     runs-on: ubuntu-latest
     steps:
-      # The last count is kept in the Actions cache between runs.
-      - uses: actions/cache/restore@v4
-        with:
-          path: last-count
-          key: downloads-${{ github.run_id }}
-          restore-keys: downloads-
-
-      - name: Count downloads and post new ones
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WEBHOOK: ${{ secrets.DOWNLOADS_WEBHOOK }}
-          OWNER_ID: "955317017664192603"
-        run: |
-          set -euo pipefail
-          count() {
-            gh api "repos/${{ github.repository }}/releases" --paginate \
-              --jq ".[].assets[] | select(.name == \"$1\") | .download_count" | awk '{s+=$1} END {print s+0}'
-          }
-          setup=$(count Wipeday-Setup.exe)
-          portable=$(count Wipeday-Portable.zip)
-          total=$((setup + portable))
-          last=$(cat last-count 2>/dev/null || true)
-          echo "total=$total last=${last:-none}"
-
-          post() {
-            jq -n --arg c "$1" --arg id "$OWNER_ID" '{content: $c, allowed_mentions: {users: [$id]}}' \
-              | curl -fsS -H "Content-Type: application/json" -d @- "$WEBHOOK"
-          }
-
-          if [ -z "$last" ]; then
-            post "📈 GitHub download tracking started. Wipeday has $total downloads so far (Setup $setup, Portable $portable)."
-          elif [ "$total" -gt "$last" ]; then
-            new=$((total - last))
-            word=downloads; [ "$new" -eq 1 ] && word=download
-            post "📊 GitHub file downloads: +$new. Total: **$total** (Setup $setup, Portable $portable). Includes bots; 🎉 New player messages are the real installs."
-          fi
-          echo "$total" > last-count
-
-      - uses: actions/cache/save@v4
-        with:
-          path: last-count
-          key: downloads-${{ github.run_id }}
+      - run: curl -fsS -X POST -d refresh=1 https://getwipeday.com/install.php
