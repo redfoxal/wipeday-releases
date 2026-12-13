@@ -1,0 +1,29 @@
+# Gives the "Giveaway Ready" role to anyone whose invite links have brought in 2+ joins.
+# Goes in redfoxal/wipeday-releases/.github/workflows/. Needs the repo secret DISCORD_BOT_TOKEN.
+name: Giveaway invite role
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  roles:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          GUILD: '1574537986198999211'
+          ROLE: '1581800110541766686'
+        run: |
+          API=https://discord.com/api/v10
+          # shortcut: counts joins, not people who stayed; good enough for a small server.
+          curl -4 -fsS --retry 3 -H "Authorization: Bot $TOKEN" "$API/guilds/$GUILD/invites" \
+            | jq -r '[.[] | select(.inviter and (.inviter.bot | not)) | {id: .inviter.id, uses}]
+                     | group_by(.id) | .[] | select((map(.uses) | add) >= 2) | .[0].id' \
+            | while read -r id; do
+                # Adding a role someone already has does nothing; someone who left gives an error we skip.
+                curl -4 -sS -o /dev/null -w "$id %{http_code}\n" -X PUT \
+                  -H "Authorization: Bot $TOKEN" -H "X-Audit-Log-Reason: 2 invites" \
+                  "$API/guilds/$GUILD/members/$id/roles/$ROLE"
+                sleep 1
+              done
