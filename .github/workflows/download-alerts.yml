@@ -13,4 +13,4 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -4 -fsS --retry 3 --max-time 60 -X POST -d refresh=1 https://getwipeday.com/install.php
+      - run: curl -4 -fsS --retry 3 --max-time 60 -X POST -d refresh=1 https://getwipeday.com/install.php || echo "Site slow, skipped. Totals catch up next run."
